@@ -1037,5 +1037,107 @@ section::after{
   });
 </script>
 
+
+<script>
+  /* =====================================================
+     Sixshop iframe 연동 보정 스크립트
+     - iframe 부모 페이지에 실제 문서 높이 전달
+     - iframe 내부 메뉴 클릭 시 식스샵 부모 페이지 기준으로 부드럽게 이동
+     - GitHub 단독 접속 시에는 기존 #앵커 이동 유지
+  ===================================================== */
+  (function(){
+    const isInIframe = window.parent && window.parent !== window;
+
+    function getPageHeight(){
+      const body = document.body;
+      const html = document.documentElement;
+      return Math.max(
+        body.scrollHeight,
+        body.offsetHeight,
+        html.clientHeight,
+        html.scrollHeight,
+        html.offsetHeight
+      );
+    }
+
+    function sendHeight(){
+      if(!isInIframe) return;
+      window.parent.postMessage({
+        type: "carveco:setHeight",
+        height: getPageHeight()
+      }, "*");
+    }
+
+    function getTargetOffset(target){
+      if(!target) return 0;
+      const rect = target.getBoundingClientRect();
+      return rect.top + window.scrollY;
+    }
+
+    function moveParentTo(hash){
+      if(!hash) return;
+
+      if(!isInIframe){
+        const target = document.querySelector(hash);
+        if(target){ target.scrollIntoView({behavior:"smooth", block:"start"}); }
+        return;
+      }
+
+      const target = hash === "#top" ? document.body : document.querySelector(hash);
+      if(!target) return;
+
+      window.parent.postMessage({
+        type: "carveco:scrollTo",
+        hash: hash,
+        offsetTop: getTargetOffset(target)
+      }, "*");
+    }
+
+    document.addEventListener("click", function(e){
+      const link = e.target.closest('a[href^="#"]');
+      if(!link) return;
+
+      const hash = link.getAttribute("href");
+      if(!hash || hash === "#") return;
+
+      e.preventDefault();
+      moveParentTo(hash);
+    });
+
+    window.addEventListener("load", function(){
+      sendHeight();
+      setTimeout(sendHeight, 300);
+      setTimeout(sendHeight, 1000);
+      setTimeout(sendHeight, 2000);
+    });
+
+    window.addEventListener("resize", function(){
+      sendHeight();
+      setTimeout(sendHeight, 250);
+    });
+
+    if("MutationObserver" in window){
+      const observer = new MutationObserver(function(){
+        sendHeight();
+      });
+      observer.observe(document.documentElement, {
+        childList:true,
+        subtree:true,
+        attributes:true,
+        characterData:true
+      });
+    }
+
+    if("ResizeObserver" in window){
+      const resizeObserver = new ResizeObserver(function(){
+        sendHeight();
+      });
+      resizeObserver.observe(document.body);
+    }
+
+    document.addEventListener("DOMContentLoaded", sendHeight);
+  })();
+</script>
+
 </body>
 </html>
